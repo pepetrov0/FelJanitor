@@ -47,15 +47,23 @@ end
 ---------------------------------------------------------------------------
 -- Shards
 ---------------------------------------------------------------------------
--- Scan the bags. Returns:
---   loose      unlocked shards in regular bags ({bag, slot}) - the only
---              ones that may be moved or deleted
---   total      every shard carried, soul bag and locked ones included
---   freeSoul   empty slots in soul bags ({bag, slot})
--- Locked shards are counted but not touched: they are already being moved
--- or deleted, and the next BAG_UPDATE recounts.
+-- Refilled by every scan and reused, so sweeping creates no garbage tables.
+-- Each entry is a bag slot packed as bag * 100 + slot (see Pickup).
+local loose = {}    -- unlocked shards in regular bags - the only ones that
+                    -- may be moved or deleted
+local freeSoul = {} -- empty slots in soul bags
+
+local function Pickup(pos)
+	PickupContainerItem(math.floor(pos / 100), pos % 100)
+end
+
+-- Scan the bags into loose and freeSoul. Returns every shard carried, soul
+-- bag and locked ones included. Locked shards are counted but not touched:
+-- they are already being moved or deleted, and the next BAG_UPDATE recounts.
 local function ScanBags()
-	local loose, freeSoul, total = {}, {}, 0
+	wipe(loose)
+	wipe(freeSoul)
+	local total = 0
 	for bag = 0, NUM_BAG_SLOTS do
 		local _, bagType = GetContainerNumFreeSlots(bag)
 		local isSoulBag = bagType and bit.band(bagType, SOUL_BAG_FAMILY) ~= 0
@@ -65,14 +73,14 @@ local function ScanBags()
 				total = total + 1
 				local _, _, locked = GetContainerItemInfo(bag, slot)
 				if not isSoulBag and not locked then
-					table.insert(loose, { bag, slot })
+					table.insert(loose, bag * 100 + slot)
 				end
 			elseif isSoulBag and not itemID and not GetContainerItemInfo(bag, slot) then
-				table.insert(freeSoul, { bag, slot })
+				table.insert(freeSoul, bag * 100 + slot)
 			end
 		end
 	end
-	return loose, total, freeSoul
+	return total
 end
 
 local function CountShards()
@@ -80,16 +88,16 @@ local function CountShards()
 end
 
 -- Move loose shards into empty soul bag slots. Returns how many moved.
-local function MoveToSoulBags(loose, freeSoul)
+local function MoveToSoulBags()
 	local moved = 0
 	for i = 1, math.min(#loose, #freeSoul) do
-		PickupContainerItem(loose[i][1], loose[i][2])
+		Pickup(loose[i])
 		local kind, itemID = GetCursorInfo()
 		if kind ~= "item" or itemID ~= SOUL_SHARD then
 			ClearCursor()
 			break
 		end
-		PickupContainerItem(freeSoul[i][1], freeSoul[i][2])
+		Pickup(freeSoul[i])
 		if CursorHasItem() then -- slot refused it; put the shard back and stop
 			ClearCursor()
 			break
@@ -121,11 +129,11 @@ local function Sweep()
 	if not db or not db.enabled or MY_CLASS ~= "WARLOCK" then return end
 	if PlayerBusy() then return end
 
-	local loose, total, freeSoul = ScanBags()
+	local total = ScanBags()
 	if #loose > 0 and #freeSoul > 0 then
 		-- moved shards stay locked until the server confirms; the BAG_UPDATE
 		-- that follows triggers another sweep to handle whatever is left
-		local moved = MoveToSoulBags(loose, freeSoul)
+		local moved = MoveToSoulBags()
 		if moved > 0 then
 			if db.verbose then
 				Log(string.format("moved %d Soul Shard%s into your soul bag.", moved, moved == 1 and "" or "s"))
@@ -137,8 +145,7 @@ local function Sweep()
 	local excess = math.min(total - db.minimum, #loose)
 	local deleted = 0
 	for i = 1, excess do
-		local bag, slot = loose[i][1], loose[i][2]
-		PickupContainerItem(bag, slot)
+		Pickup(loose[i])
 		local kind, itemID = GetCursorInfo()
 		if kind == "item" and itemID == SOUL_SHARD then
 			DeleteCursorItem()
