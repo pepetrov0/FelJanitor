@@ -1,7 +1,7 @@
 # Fel Janitor
 
 ![WoW 3.3.5a (WotLK)](https://img.shields.io/badge/WoW-3.3.5a%20WotLK-a335ee?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.2.3-9482c9?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.4-9482c9?style=flat-square)
 
 Soul Shards that clean up after themselves.
 
@@ -31,3 +31,7 @@ Put `FelJanitor.toc` and `FelJanitor.lua` in `Interface/AddOns/FelJanitor`, then
 | `/fj` | Status plus the command list |
 
 `/feljanitor` is the long-form alias. Settings are saved per character in `FelJanitorDB`.
+
+## License
+
+[MIT](LICENSE)
